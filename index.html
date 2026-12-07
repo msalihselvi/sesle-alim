@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sesle Alım</title>
+<meta name="theme-color" content="#f5f3ef">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sesle Alım">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light;--bg:#f5f3ef;--yuzey:#fffdfa;--alt:#efebe5;--cizgi:#e3ddd3;--yazi:#1b1916;--soluk:#635d56;--silik:#9a938a;--ana:#b0502a;--hardal:#9a6410;--kirmizi:#c0392b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--yazi);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 12px calc(40px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+h1{font-size:24px;margin:0}
+h2{font-size:16px;margin:0}
+.kart{background:var(--yuzey);border:1px solid var(--cizgi);border-radius:18px;padding:12px;margin-bottom:12px}
+button,.btn{font:inherit;color:var(--yazi);background:var(--yuzey);border:1px solid var(--cizgi);border-radius:12px;min-height:46px;padding:8px 14px;cursor:pointer;touch-action:manipulation;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.ana{background:var(--ana);border-color:var(--ana);color:#fff;font-weight:700}
+.bag{border:0;background:none;color:var(--ana);font-weight:600;padding:6px}
+.satir{display:flex;gap:8px}
+.satir>*{flex:1;min-width:0}
+input,textarea{font:inherit;font-size:17px;width:100%;color:var(--yazi);background:#fff;border:1px solid var(--cizgi);border-radius:8px;padding:10px;min-height:46px}
+textarea{resize:vertical}
+label{display:block;font-size:13px;color:var(--soluk);margin:8px 0 2px}
+#mik.dinliyor{background:var(--kirmizi);border-color:var(--kirmizi);color:#fff}
+.soluk{color:var(--soluk);font-size:14px;margin:8px 0 0}
+.uyari{color:var(--hardal);font-weight:600;font-size:14px;white-space:pre-line;margin:8px 0}
+.kalem{border-top:1px solid var(--cizgi);padding-top:4px;margin-top:10px}
+.tutar{text-align:right;font-weight:700;margin-top:6px}
+.gun{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.gun input{width:auto;min-height:40px}
+.kayit{display:block;width:100%;text-align:left;margin-bottom:6px}
+.kayit .ust{display:flex;justify-content:space-between;gap:8px;font-weight:700;width:100%}
+.kayit small{color:var(--soluk);display:block}
+.kayit{flex-direction:column;align-items:stretch;gap:0}
+.eylem{margin:-2px 0 10px}
+.eylem>*{font-size:14px;padding:6px}
+#toplam{font-size:21px;font-weight:700}
+.gizli{display:none!important}
+dialog{border:1px solid var(--cizgi);border-radius:18px;background:var(--bg);color:var(--yazi);width:min(600px,94vw);max-height:90vh;padding:14px}
+dialog textarea{min-height:130px;font-size:16px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Sesle Alım</h1><button class="bag" id="ayarAc">Ayarlar</button></header>
+
+<section class="kart">
+  <textarea id="cumle" rows="2" placeholder="Ör. Ahmet'ten iki yüz kilo sarı üç yüz seksenden"></textarea>
+  <div class="satir" style="margin-top:8px">
+    <button id="mik" class="gizli">🎤 Konuş</button>
+    <button id="cikar" class="ana">Çıkar</button>
+  </div>
+  <p class="soluk" id="durum" role="status">Söyleyin ya da yazın, sonra “Çıkar”.</p>
+  <div id="taslak" class="gizli">
+    <div id="kalemler"></div>
+    <div class="uyari" id="uyari" role="alert"></div>
+    <div class="satir"><button id="vazgec">Vazgeç</button><button id="onayla" class="ana">Onayla</button></div>
+  </div>
+</section>
+
+<section class="kart">
+  <div class="gun"><h2>Alımlar</h2><input type="date" id="tarih" aria-label="Gün"></div>
+  <div id="liste"></div>
+  <div id="toplam"></div>
+  <p class="soluk" id="kirilim"></p>
+  <div class="satir" id="paylas" style="margin-top:8px">
+    <a class="btn ana" id="wa" target="_blank" rel="noopener">WhatsApp</a>
+    <button id="kopyala">Metni kopyala</button>
+  </div>
+</section>
+</main>
+
+<dialog id="ayar">
+  <label for="isletme">İşletme adı (fişin başında yazar)</label>
+  <input id="isletme">
+  <label for="cinsler">Cinsler — her satır: Cins: söylenen adlar</label>
+  <textarea id="cinsler"></textarea>
+  <label for="saticilar">Satıcılar — her satır: Ad ; telefon</label>
+  <textarea id="saticilar"></textarea>
+  <div class="satir" style="margin-top:10px"><button id="ayarKapat">Vazgeç</button><button id="ayarKaydet" class="ana">Kaydet</button></div>
+  <div class="satir" style="margin-top:14px"><button id="yedekAl">Yedek al</button><label class="btn" for="yedekDosya" style="margin:0;color:var(--yazi);font-size:16px">Yedek yükle</label></div>
+  <input type="file" id="yedekDosya" class="gizli">
+  <p class="soluk">Kayıtlar yalnız bu telefonda durur. Ara sıra yedek alın.</p>
+</dialog>
+
+<script src="cekirdek.js"></script>
+<script src="uygulama.js"></script>
+</body>
+</html>
