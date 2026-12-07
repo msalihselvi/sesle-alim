@@ -161,16 +161,26 @@ function parcala(metin) {
 
 /* --- ayrıştırma --- */
 const VARSAYILAN_CINSLER = {
-  "Bakır": ["bakır","kırmızı","soyma bakır","kırmızı bakır"],
-  "Sarı": ["sarı","pirinç","prinç","sarı pirinç"],
-  "Kablo": ["kablo","bakır kablo","bakırlı kablo"],
-  "Alüminyum": ["alüminyum","alimünyum","aliminyum","alüminyon","alminyum","alimunyum","profil alüminyum"],
-  "Paslanmaz": ["paslanmaz","krom","inox","paslanmaz çelik"],
-  "Demir": ["demir","hurda demir","dkp"],
+  "Bakır": ["bakır", "kırmızı", "soyma bakır", "kırmızı bakır", "bakır boru", "bakır tel", "bakır bara", "bakır talaşı", "bakır sac", "lama bakır", "berrak bakır"],
+  "Sarı": ["sarı", "pirinç", "prinç", "sarı pirinç", "musluk", "vana", "sarı talaş"],
+  "Kablo": ["kablo", "bakır kablo", "bakırlı kablo", "alüminyum kablo", "kordon"],
+  "Alüminyum": ["alüminyum", "alimünyum", "aliminyum", "alüminyon", "alminyum", "alimunyum", "profil alüminyum", "alüminyum profil", "alüminyum doğrama", "alüminyum jant", "jant", "folyo"],
+  "Paslanmaz": ["paslanmaz", "krom", "inox", "paslanmaz çelik"],
+  "Demir": ["demir", "hurda demir", "dkp", "profil", "boru", "parça", "sac", "saç", "lama", "köşebent", "putrel", "ray", "inşaat demiri", "nervürlü", "hasır", "teneke", "çelik", "demir talaşı", "ekstra", "karışık hurda"],
+  "Döküm": ["döküm", "pik", "font"],
+  "Bronz": ["bronz"],
   "Kurşun": ["kurşun"],
-  "Akü": ["akü","akümülatör"],
-  "Çinko": ["çinko"]};
-const CEKIM = new Set(["", ..."den dan ten tan i u yi yu e a ye ya in un nin nun dir tir lar ler lardan lerden si su sindan sundan de da".split(" ")]);
+  "Akü": ["akü", "akümülatör"],
+  "Çinko": ["çinko"],
+  "Zamak": ["zamak"],
+  "Motor": ["motor", "elektrik motoru", "dinamo", "marş motoru"],
+  "Radyatör": ["radyatör", "petek"],
+  "Karton": ["karton", "kağıt", "mukavva"],
+  "Plastik": ["plastik", "naylon"]};
+// biçim sözü: yanında başka metal varsa o geçerli ("bakır boru" → bakır)
+const ZAYIF = "profil boru parca sac lama".split(" ");
+const zayifMi = ham => ZAYIF.some(z => katla(ham).startsWith(z));
+const CEKIM = new Set(["", ..."den dan ten tan i u yi yu e a ye ya in un nin nun dir tir lar ler lardan lerden leri lari si su sindan sundan de da".split(" ")]);
 const KILO = kume("kilo kg kilogram kiloluk kilodan kiloya kiloyu kilolik kilo’luk kilogramlik kiloda kile");
 const TON = kume("ton tonluk tondan tona tonu tonunu");
 const GRAM = kume("gram gr gramlik");
@@ -181,7 +191,7 @@ const FIYAT = kume("fiyat fiyati fiyatindan fiyattan birim");
 const TOPLAM = kume("toplam toplamda toplami hepsi hepsine hepsini tamami tamamina tamamini komple goturu");
 const UNVAN = kume("usta abi agabey amca dayi bey hanim abla kardes hoca haci emmi");
 const DOLGU = new Set([...KILO, ...TON, ...GRAM, ...PARA, ...KILOSU, ...FIYAT, ...TOPLAM,
-  ..."ve de da ile den dan bir tane adet hurda hurdasi mal aldim aldik alindi alis alim geldi getirdi var yaz kaydet kayit yeni bugun simdi pesin veresiye nakit odedim odendi verdim kurus artik birde sonra icin olarak kadar civari tahmini net brut dara eksi arti satici musteri isim kisi adli isimli gibi su bu sey ee eee tamam evet hesabi hesaba uzerinden tanesi kilogrami virgul nokta".split(" ")]);
+  ..."ve de da ile den dan bir tane adet hurda hurdasi mal aldim aldik alindi alis alim geldi getirdi var yaz kaydet kayit yeni bugun simdi pesin veresiye nakit odedim odendi verdim kurus artik birde sonra icin olarak kadar civari tahmini net brut dara eksi arti satici musteri isim kisi adli isimli gibi su bu sey ee eee tamam evet hesabi hesaba uzerinden tanesi kilogrami virgul nokta iste hani yani falan filan olan cinsi cins malzeme cikti tarttim tartti tarti geliyor gidiyor verdi aldigim tanesinden".split(" ")]);
 const EKSIZ = kume("sultan volkan nurten sadan candan fidan aydan mestan bostan kaptan handan nurdan ozden vildan sevdan seyhan birsen gulden suden erden ruhsatan");
 const AYRILMA = ["den","dan","ten","tan"];
 
@@ -320,7 +330,37 @@ function cinsBul(ps, cinsler, dolu) {
     const es = sozluk.find(([p]) => p.length === 1 && p[0].length >= 5 && benzer(k.slice(0, p[0].length + 1), p[0], 0.84));
     if (es) { bulunan.set(i, es[1]); dolu.add(i); }
   }
+  for (const i of [...bulunan.keys()])
+    if (zayifMi(ps[i].ham) && [i - 1, i + 1].some(j => bulunan.has(j) && !zayifMi(ps[j].ham))) bulunan.delete(i);
   return bulunan;
+}
+
+/* Tanınmayan mal adı kaybolmasın: kg'nin yanındaki boş sözler cins sayılır. */
+function bilinmeyenCins(ps, cinsYeri, dolu) {
+  const bos = i => { const p = ps[i];
+    return !dolu.has(i) && !p.sayi && !DOLGU.has(p.k) && p.ham.length > 2 && !rakamMi(p.ham); };
+  const agirlik = i => {
+    if (i < 0 || i >= ps.length) return false;
+    const k = ps[i].sayi ? soz(ps, i + 1, dolu) : ps[i].k;
+    return KILO.has(k) || TON.has(k);
+  };
+  const yeni = new Set();
+  let i = 0;
+  while (i < ps.length) {
+    if (!bos(i)) { i++; continue; }
+    let j = i;
+    while (j + 1 < ps.length && j - i < 2 && bos(j + 1)) j++;
+    let komsu = false;
+    for (let x = i - 2; x < j + 3; x++) komsu = komsu || cinsYeri.has(x);
+    if (!komsu && (agirlik(i - 1) || agirlik(j + 1))) {
+      const ad = baslik(ps.slice(i, j + 1).map(p => p.ham).join(" "));
+      cinsYeri.set(i, ad);
+      for (let x = i; x <= j; x++) dolu.add(x);
+      yeni.add(ad);
+    }
+    i = j + 1;
+  }
+  return yeni;
 }
 
 const soz = (ps, i, dolu) => i >= 0 && i < ps.length && !dolu.has(i) && !ps[i].sayi ? ps[i].k : "";
@@ -426,13 +466,14 @@ function ayristir(cumle, saticilar = [], cinsler = VARSAYILAN_CINSLER) {
     const [ad, siralar] = yeniAd(ps, dolu);
     satici = ad; siralar.forEach(i => dolu.add(i)); yeni = !!ad;
   }
+  const yeniCinsler = bilinmeyenCins(ps, cinsYeri, dolu);
   let kalemler = grupla(olaylar(ps, cinsYeri, dolu)).map(tamamla);
   if (!kalemler.length) {
     if (!satici) return [];
     kalemler = [tamamla({bos: []})];
   }
   for (const k of kalemler) {
-    k.satici = satici; k.yeni = yeni; k.uyarilar.unshift(...uyari);
+    k.satici = satici; k.yeni = yeni; k.yeniCins = yeniCinsler.has(k.cins); k.uyarilar.unshift(...uyari);
     const eksik = [["satıcı", !k.satici], ["cins", !k.cins], ["kg", !k.kg], ["fiyat", !k.fiyat]]
       .filter(x => x[1]).map(x => x[0]);
     if (eksik.length) k.uyarilar.push("Eksik: " + eksik.join(", "));
@@ -461,15 +502,46 @@ function toplam(alimlar) {
   }
   return {gram, kurus, cinsler};
 }
+/* Cümleden işlem türü ("alis" | "satis" | "") ve ayrıştırılacak temiz cümle. */
+const SATIS_SOZ = kume("satis sattim sattik satildi satiyorum satiyoruz sattigim");
+const ALIS_SOZ = kume("alis alim aldim aldik alindi aliyorum");
+const YONELME = /(\p{L}+)['’]\s?(?:y?[ea])(?![\p{L}\d])/gu;
+function islemCoz(cumle) {
+  const sozler = String(cumle).normalize("NFC").split(/\s+/);
+  const anahtar = w => katla(w).replace(/[^a-z]/g, "");
+  let tur = sozler.some(w => SATIS_SOZ.has(anahtar(w))) ? "satis"
+          : sozler.some(w => ALIS_SOZ.has(anahtar(w))) ? "alis" : "";
+  let temiz = sozler.filter(w => !SATIS_SOZ.has(anahtar(w))).join(" ");
+  const adMi = w => !parcala(w).some(p => p.sayi);
+  // "Veli'ye" → kişi; ayrıştırıcı adı "Veli'den" biçiminde tanır
+  if (tur !== "alis")
+    temiz = temiz.replace(YONELME, (m, ad) => {
+      if (!adMi(ad)) return m;
+      tur = "satis";
+      return ad + "'den";
+    });
+  if (!tur && [...temiz.matchAll(/(\p{L}+)['’]\s?[dt][ea]n(?![\p{L}])/gu)].some(m => adMi(m[1]))) tur = "alis";
+  return {tur, temiz};
+}
+
+const TUR_AD = {alis: "Alım", satis: "Satış"};
+const turu = a => a.tur === "satis" ? "satis" : "alis";   // eski kayıtlar alıştır
 function whatsappMetni(alimlar, tarih, isletme = "") {
   const adlar = new Set(alimlar.map(a => a.satici));
   const tek = adlar.size === 1 ? alimlar[0].satici : "";
-  const ust = [isletme, tek ? "Alım Fişi" : "Alım Listesi"].filter(Boolean).join(" — ");
+  const turler = ["alis", "satis"].filter(t => alimlar.some(a => turu(a) === t));
+  const ad = turler.length === 1 ? TUR_AD[turler[0]] : "İşlem";
+  const ust = [isletme, `${ad} ${tek ? "Fişi" : "Listesi"}`].filter(Boolean).join(" — ");
   const gun = tarih.split("-").reverse().join(".");
-  const t = toplam(alimlar);
-  return [`*${ust}*`, gun + (tek ? ` · ${tek}` : ""), "",
-    ...alimlar.map(a => `${tek ? "" : a.satici + ": "}${a.cins} ${kgYaz(a.gram)} kg × ${tlYaz(a.fiyat)} = ${tlYaz(tutarKurus(a))} TL`),
-    "", `*Toplam: ${kgYaz(t.gram)} kg · ${tlYaz(t.kurus)} TL*`].join("\n");
+  const satirlar = [`*${ust}*`, gun + (tek ? ` · ${tek}` : "")];
+  for (const tur of turler) {
+    const liste = alimlar.filter(a => turu(a) === tur), t = toplam(liste);
+    satirlar.push("");
+    if (turler.length > 1) satirlar.push(`_${TUR_AD[tur]}_`);
+    satirlar.push(...liste.map(a => `${tek ? "" : a.satici + ": "}${a.cins} ${kgYaz(a.gram)} kg × ${tlYaz(a.fiyat)} = ${tlYaz(tutarKurus(a))} TL`),
+      `*Toplam: ${kgYaz(t.gram)} kg · ${tlYaz(t.kurus)} TL*`);
+  }
+  return satirlar.join("\n");
 }
 function whatsappNo(tel) {
   let r = String(tel || "").replace(/\D/g, "");
@@ -480,6 +552,6 @@ function whatsappNo(tel) {
 }
 
 return {katla, baslik, parcala, ayristir, VARSAYILAN_CINSLER, yaz, oku, tutarKurus, kgYaz, tlYaz,
-        toplam, whatsappMetni, whatsappNo};
+        toplam, whatsappMetni, whatsappNo, islemCoz, turu};
 })();
 if (typeof module !== "undefined") module.exports = Cekirdek;

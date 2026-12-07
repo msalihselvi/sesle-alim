@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-:root{color-scheme:light;--bg:#f5f3ef;--yuzey:#fffdfa;--alt:#efebe5;--cizgi:#e3ddd3;--yazi:#1b1916;--soluk:#635d56;--silik:#9a938a;--ana:#b0502a;--hardal:#9a6410;--kirmizi:#c0392b}
+:root{color-scheme:light;--bg:#f5f3ef;--yuzey:#fffdfa;--alt:#efebe5;--cizgi:#e3ddd3;--yazi:#1b1916;--soluk:#635d56;--silik:#9a938a;--ana:#b0502a;--hardal:#9a6410;--kirmizi:#c0392b;--mavi:#2563a8}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--yazi);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:640px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 12px calc(40px + env(safe-area-inset-bottom))}
@@ -39,7 +39,12 @@ label{display:block;font-size:13px;color:var(--soluk);margin:8px 0 2px}
 .kayit{flex-direction:column;align-items:stretch;gap:0}
 .eylem{margin:-2px 0 10px}
 .eylem>*{font-size:14px;padding:6px}
-#toplam{font-size:21px;font-weight:700}
+.ozet{margin-top:6px}.ozet b{font-size:19px;display:block}.ozet small{color:var(--soluk)}
+.ozet.alis b{color:var(--hardal)}.ozet.satis b{color:var(--mavi)}
+.kayit.alis{border-left:5px solid var(--hardal)}.kayit.satis{border-left:5px solid var(--mavi)}
+#islem button{font-weight:700}
+#islem [data-tur=alis].secili{background:var(--hardal);border-color:var(--hardal);color:#fff}
+#islem [data-tur=satis].secili{background:var(--mavi);border-color:var(--mavi);color:#fff}
 .gizli{display:none!important}
 dialog{border:1px solid var(--cizgi);border-radius:18px;background:var(--bg);color:var(--yazi);width:min(600px,94vw);max-height:90vh;padding:14px}
 dialog textarea{min-height:130px;font-size:16px}
@@ -50,7 +55,8 @@ dialog textarea{min-height:130px;font-size:16px}
 <header><h1>Sesle Alım</h1><button class="bag" id="ayarAc">Ayarlar</button></header>
 
 <section class="kart">
-  <textarea id="cumle" rows="2" placeholder="Ör. Ahmet'ten iki yüz kilo sarı üç yüz seksenden"></textarea>
+  <div class="satir" id="islem" style="margin-bottom:8px"><button data-tur="alis">Alış</button><button data-tur="satis">Satış</button></div>
+  <textarea id="cumle" rows="2" placeholder="Ahmet'ten 200 kilo sarı 380'den · Veli'ye 50 kilo bakır 560'tan sattım"></textarea>
   <div class="satir" style="margin-top:8px">
     <button id="mik" class="gizli">🎤 Konuş</button>
     <button id="cikar" class="ana">Çıkar</button>
@@ -65,10 +71,9 @@ dialog textarea{min-height:130px;font-size:16px}
 </section>
 
 <section class="kart">
-  <div class="gun"><h2>Alımlar</h2><input type="date" id="tarih" aria-label="Gün"></div>
+  <div class="gun"><h2>İşlemler</h2><input type="date" id="tarih" aria-label="Gün"></div>
   <div id="liste"></div>
   <div id="toplam"></div>
-  <p class="soluk" id="kirilim"></p>
   <div class="satir" id="paylas" style="margin-top:8px">
     <a class="btn ana" id="wa" target="_blank" rel="noopener">WhatsApp</a>
     <button id="kopyala">Metni kopyala</button>
@@ -81,7 +86,7 @@ dialog textarea{min-height:130px;font-size:16px}
   <input id="isletme">
   <label for="cinsler">Cinsler — her satır: Cins: söylenen adlar</label>
   <textarea id="cinsler"></textarea>
-  <label for="saticilar">Satıcılar — her satır: Ad ; telefon</label>
+  <label for="saticilar">Kişiler (satıcı ve alıcı) — her satır: Ad ; telefon</label>
   <textarea id="saticilar"></textarea>
   <div class="satir" style="margin-top:10px"><button id="ayarKapat">Vazgeç</button><button id="ayarKaydet" class="ana">Kaydet</button></div>
   <div class="satir" style="margin-top:14px"><button id="yedekAl">Yedek al</button><label class="btn" for="yedekDosya" style="margin:0;color:var(--yazi);font-size:16px">Yedek yükle</label></div>
