@@ -3,7 +3,6 @@
 "use strict";
 const C = Cekirdek, $ = id => document.getElementById(id);
 const ANAHTAR = "sesle-alim-v1";
-const SURUM = "v5";
 const ORNEK = "Ahmet'ten iki yüz kilo sarı üç yüz seksenden";
 
 /* --- veri: her kayıtta kimlik, zaman, silindi (masaüstü sürümle aynı) --- */
@@ -42,14 +41,8 @@ const el = (etiket, ozellik = {}, ...cocuk) => {
 };
 
 /* --- taslak --- */
-let duzeltilen = null, cumleMetni = "", islem = "alis";
-function islemSec(tur) {
-  islem = tur;
-  for (const b of $("islem").children) b.classList.toggle("secili", b.dataset.tur === tur);
-  $("onayla").textContent = tur === "satis" ? "Satışı onayla" : "Alışı onayla";
-  document.querySelectorAll("[data-kisi]").forEach(e => e.textContent = tur === "satis" ? "Alıcı" : "Satıcı");
-}
-const ALANLAR = [["satici", "Satıcı"], ["cins", "Cins"], ["kg", "Kg"], ["fiyat", "Fiyat (TL/kg)"]];
+let duzeltilen = null, cumleMetni = "";
+const ALANLAR = [["satici", "Kişi"], ["cins", "Cins"], ["kg", "Kg"], ["fiyat", "Fiyat (TL/kg)"]];
 
 function kalemKutusu(deger) {
   const kutu = el("div", {className: "kalem"});
@@ -71,6 +64,17 @@ function kalemKutusu(deger) {
   });
   kutu.append(el("div", {className: "satir"}, alanlar[0], alanlar[1]),
               el("div", {className: "satir"}, alanlar[2], alanlar[3]), tutar);
+  // alış mı satış mı cümleden gelir; yanlışsa tek dokunuşla değişir
+  const turDugme = el("button", {type: "button"});
+  const turYaz = tur => {
+    kutu.dataset.tur = tur;
+    kutu.querySelector("[data-kisi]").textContent = tur === "satis" ? "Alıcı" : "Satıcı";
+    turDugme.className = "tur " + tur;
+    turDugme.textContent = tur === "satis" ? "SATIŞ" : "ALIŞ";
+  };
+  turDugme.onclick = () => turYaz(kutu.dataset.tur === "satis" ? "alis" : "satis");
+  kutu.prepend(turDugme);
+  turYaz(deger.tur || "alis");
   hesapla();
   return kutu;
 }
@@ -86,7 +90,6 @@ function taslakAc(satirlar, uyarilar) {
   $("kalemler").replaceChildren(...satirlar.map(kalemKutusu));
   $("uyari").textContent = uyarilar.join("\n");
   $("taslak").classList.remove("gizli");
-  islemSec(islem);
 }
 
 function taslakKapat() {
@@ -98,22 +101,21 @@ function taslakKapat() {
 const kutuya = n => n === null ? "" : C.yaz(n, 3);
 
 function cikar() {
+  klavyeModu = false; clearTimeout(bekleme);
   const cumle = $("cumle").value.trim();
   if (!cumle) return;
-  const {tur, temiz} = C.islemCoz(cumle);
-  const kalemler = C.ayristir(temiz, Object.keys(veri.saticilar), cinsler());
+  const kalemler = C.coz(cumle, Object.keys(veri.saticilar), cinsler());
   if (!kalemler.length) {
     $("durum").textContent = `Cümleden bir şey çıkmadı. Ör. ${ORNEK}`;
     return;
   }
   duzeltilen = null; cumleMetni = cumle;
-  if (tur) islemSec(tur);
   const uyarilar = [];
   for (const k of kalemler)
     for (const u of [...k.uyarilar, ...(k.yeniCins ? [`Yeni cins: ${k.cins}. Aslında başka bir cinsse düzeltin, öğrenirim.`] : []), ...(k.yeni ? [`Yeni kişi: ${k.satici} (onaylayınca kaydedilir)`] : [])])
       if (!uyarilar.includes(u)) uyarilar.push(u);
   taslakAc(kalemler.map(k => ({satici: k.satici, cins: k.cins, kg: kutuya(k.kg),
-    fiyat: k.fiyat === null ? "" : C.yaz(k.fiyat), yeniCins: k.yeniCins})), uyarilar);
+    fiyat: k.fiyat === null ? "" : C.yaz(k.fiyat), yeniCins: k.yeniCins, tur: k.tur})), uyarilar);
   $("durum").textContent = `Anlaşılan: “${cumle}”`;
   $("cumle").value = "";
   $("cumle").blur();
@@ -136,7 +138,7 @@ function onayla() {
     const soylenen = kutu.dataset.yeniCins || "";
     if (soylenen && C.katla(soylenen) !== C.katla(cins)) ogren.push([cins, soylenen.toLocaleLowerCase("tr")]);
     else if (!es) ogren.push([cins, cins.toLocaleLowerCase("tr")]);
-    const alan = {tur: islem, satici, cins, gram, fiyat, cumle: cumleMetni, guncelleme: simdi()};
+    const alan = {tur: kutu.dataset.tur, satici, cins, gram, fiyat, cumle: cumleMetni, guncelleme: simdi()};
     if (eski && !yeni.length) yeni.push({...eski, ...alan});
     else {
       const d = new Date();
@@ -161,7 +163,6 @@ function onayla() {
   $("tarih").value = yeni[0].tarih;
   ciz();
   $("durum").textContent = "Kaydedildi. Sıradaki…";
-  if (mikKullanildi) yenile("Kaydedildi. Sıradaki…");
 }
 
 /* --- liste --- */
@@ -185,8 +186,8 @@ function ciz() {
     if (a.kimlik === secili) {
       const duzelt = el("button", {textContent: "Düzelt"});
       duzelt.onclick = () => {
-        duzeltilen = a.kimlik; cumleMetni = a.cumle; islem = C.turu(a);
-        taslakAc([{satici: a.satici, cins: a.cins, kg: C.kgYaz(a.gram), fiyat: C.tlYaz(a.fiyat)}], []);
+        duzeltilen = a.kimlik; cumleMetni = a.cumle;
+        taslakAc([{satici: a.satici, cins: a.cins, kg: C.kgYaz(a.gram), fiyat: C.tlYaz(a.fiyat), tur: C.turu(a)}], []);
         $("durum").textContent = "Kayıt düzeltiliyor; Onayla ile değişir.";
         scrollTo({top: 0, behavior: "smooth"});
       };
@@ -226,85 +227,69 @@ function ciz() {
   }
 }
 
-/* iPhone mikrofonu sayfa başına bir kez düzgün çalışıyor: kullanıldıysa
-   sayfayı yenile, her kayıt "ilk konuşma" olsun. Veri zaten telefonda. */
-let mikKullanildi = false;
-function yenile(mesaj) {
-  try {
-    sessionStorage.setItem("yenilendi", JSON.stringify({mesaj, islem, tarih: $("tarih").value, iz: $("iz").textContent}));
-  } catch (e) {}
-  location.reload();
-}
-
-/* --- ses: telefonun/tarayıcının kendi tanıyıcısı --- */
+/* --- ses: tarayıcıda telefonun tanıyıcısı, iPhone ana ekranında klavye mikrofonu --- */
 const Tanima = window.SpeechRecognition || window.webkitSpeechRecognition;
 const klavyeIpucu = "Klavyedeki 🎤 tuşuyla söyleyebilirsiniz.";
-if (Tanima) {
-  // iPhone'da tanıyıcı ikinci kullanımda "bitti" haberini vermeyebiliyor:
-  // her konuşma yeni nesneyle açılır ve süre dolunca bizim tarafımızdan kapatılır.
-  const mik = $("mik");
-  let oturum = null;
-  mik.classList.remove("gizli");
-  let kacinci = 0;
 
-  function dinle() {
-    const t = new Tanima();
-    t.lang = "tr-TR"; t.interimResults = true; t.continuous = false;
-    let hata = "", metin = "", sayac = 0;
-    // geçici tanı: telefonun hangi adımda takıldığını gösterir
-    mikKullanildi = true;
-    const no = ++kacinci, bas = Date.now(), iz = [];
-    const not = ad => {
-      iz.push(`${ad} ${((Date.now() - bas) / 1000).toFixed(1)}`);
-      $("iz").textContent = `${SURUM} · ${navigator.standalone ? "ana ekran" : "tarayıcı"} · ${no}. konuşma: ${iz.join(", ")}`;
-    };
-    for (const [olay, ad] of [["onstart", "başladı"], ["onaudiostart", "mikrofon"], ["onspeechstart", "ses"], ["onspeechend", "sustu"]])
-      t[olay] = () => not(ad);
-    const sure = (ms, is_) => { clearTimeout(sayac); sayac = setTimeout(is_, ms); };
-    const bitir = () => {
-      if (oturum !== o) return;
-      oturum = null; clearTimeout(sayac);
-      not(metin.trim() ? "kapandı (yazı var)" : "kapandı (yazı yok)");
-      t.onresult = t.onerror = t.onend = null;
-      try { t.abort(); } catch (e) {}          // mikrofonu bırak
-      mik.textContent = "🎤 Konuş"; mik.classList.remove("dinliyor");
-      if (metin.trim()) { $("cumle").value = metin.trim(); cikar(); }
-      else {
-        const mesaj = (hata && hata !== "no-speech" && hata !== "aborted"
-          ? `Mikrofon açılamadı (${hata}). ` : "Ses duyulmadı, tekrar deneyin. ") + klavyeIpucu;
-        if (no > 1) yenile("Mikrofon yenilendi, 🎤 Konuş’a tekrar dokunun.");
-        else $("durum").textContent = mesaj;
-      }
-    };
-    const dur = () => {
-      not("durdur");
-      try { t.stop(); } catch (e) {}
-      sure(1500, bitir);                       // "bitti" gelmezse kendimiz bitir
-    };
-    const o = {dur, bitir};
-    t.onresult = e => {
-      not("yazı");
-      metin = [...e.results].map(r => r[0].transcript).join(" ");
-      $("cumle").value = metin;
-      sure(e.results[e.results.length - 1].isFinal ? 600 : 2500, dur);
-    };
-    t.onerror = e => { hata = e.error; not("hata:" + e.error); sure(300, bitir); };
-    t.onend = () => { not("bitti"); bitir(); };
-    try { t.start(); }
-    catch (e) {
-      not("açılamadı:" + e.name);
-      if (no > 1) yenile("Mikrofon yenilendi, 🎤 Konuş’a tekrar dokunun.");
-      else $("durum").textContent = `Mikrofon açılamadı (${e.name}). ` + klavyeIpucu;
-      return;
-    }
-    oturum = o;
-    $("cumle").value = "";
-    mik.textContent = "■ Bitir"; mik.classList.add("dinliyor");
-    $("durum").textContent = "Dinliyorum…";
-    sure(9000, dur);                           // hiç ses gelmezse
-  }
+/* iPhone'da ana ekrandan açılınca tanıyıcı ikinci konuşmada ses almıyor
+   (sayfayı yenilemek de çözmedi). Orada klavyenin mikrofonu kullanılır;
+   susunca kg ve fiyat tamamsa kayıt kendiliğinden çıkar. */
+let klavyeModu = false, bekleme = 0;
+function klavyeyle() {
+  klavyeModu = true;
+  $("cumle").value = "";
+  $("cumle").focus();
+  $("durum").textContent = "Klavyedeki 🎤 tuşuna dokunup söyleyin; susunca kayıt çıkar.";
+}
+$("cumle").addEventListener("input", () => {
+  clearTimeout(bekleme);
+  if (!klavyeModu) return;
+  bekleme = setTimeout(() => {
+    const kalemler = C.coz($("cumle").value, Object.keys(veri.saticilar), cinsler());
+    if (kalemler.length && kalemler.every(k => k.kg !== null && k.fiyat !== null)) cikar();
+  }, 3500);
+});
 
-  mik.onclick = () => oturum ? oturum.dur() : dinle();
+let oturum = null;
+function dinle() {
+  const mik = $("mik"), t = new Tanima();
+  t.lang = "tr-TR"; t.interimResults = true; t.continuous = false;
+  let hata = "", metin = "", sayac = 0;
+  const sure = (ms, is_) => { clearTimeout(sayac); sayac = setTimeout(is_, ms); };
+  const bitir = () => {
+    if (oturum !== o) return;
+    oturum = null; clearTimeout(sayac);
+    t.onresult = t.onerror = t.onend = null;
+    try { t.abort(); } catch (e) {}          // mikrofonu bırak
+    mik.textContent = "🎤 Konuş"; mik.classList.remove("dinliyor");
+    if (metin.trim()) { $("cumle").value = metin.trim(); cikar(); }
+    else $("durum").textContent = (hata && hata !== "no-speech" && hata !== "aborted"
+      ? "Mikrofon açılamadı. " : "Ses duyulmadı, tekrar deneyin. ") + klavyeIpucu;
+  };
+  const dur = () => {
+    try { t.stop(); } catch (e) {}
+    sure(1500, bitir);                       // "bitti" gelmezse kendimiz bitir
+  };
+  const o = {dur, bitir};
+  t.onresult = e => {
+    metin = [...e.results].map(r => r[0].transcript).join(" ");
+    $("cumle").value = metin;
+    sure(e.results[e.results.length - 1].isFinal ? 600 : 2500, dur);
+  };
+  t.onerror = e => { hata = e.error; sure(300, bitir); };
+  t.onend = bitir;
+  try { t.start(); }
+  catch (e) { $("durum").textContent = "Mikrofon açılamadı. " + klavyeIpucu; return; }
+  oturum = o;
+  $("cumle").value = "";
+  mik.textContent = "■ Bitir"; mik.classList.add("dinliyor");
+  $("durum").textContent = "Dinliyorum…";
+  sure(9000, dur);                           // hiç ses gelmezse
+}
+
+if (Tanima || navigator.standalone) {
+  $("mik").classList.remove("gizli");
+  $("mik").onclick = () => navigator.standalone || !Tanima ? klavyeyle() : oturum ? oturum.dur() : dinle();
   document.addEventListener("visibilitychange", () => { if (document.hidden && oturum) oturum.bitir(); });
 } else $("durum").textContent = "Cümleyi yazın ya da klavyedeki 🎤 tuşuyla söyleyin.";
 
@@ -368,13 +353,8 @@ async function yedekYukle(girdi) {
 }
 
 $("cikar").onclick = cikar;
-for (const b of $("islem").children) b.onclick = () => islemSec(b.dataset.tur);
 $("onayla").onclick = onayla;
-$("vazgec").onclick = () => { taslakKapat();
-  const mesaj = "Söyleyin ya da yazın, sonra “Çıkar”.";
-  $("durum").textContent = mesaj;
-  if (mikKullanildi) yenile(mesaj);
-};
+$("vazgec").onclick = () => { taslakKapat(); $("durum").textContent = "Söyleyin ya da yazın, sonra “Çıkar”."; };
 $("cumle").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); cikar(); } };
 $("ayarAc").onclick = ayarAc;
 $("ayarKapat").onclick = () => $("ayar").close();
@@ -384,17 +364,8 @@ $("yedekDosya").onchange = e => yedekYukle(e.target);
 $("tarih").onchange = () => { secili = null; ciz(); };
 
 yukle();
-islemSec("alis");
 $("tarih").value = yerelGun(new Date());
 ciz();
-try {
-  const y = JSON.parse(sessionStorage.getItem("yenilendi"));
-  sessionStorage.removeItem("yenilendi");
-  if (y) {
-    islemSec(y.islem); $("tarih").value = y.tarih; ciz();
-    $("durum").textContent = y.mesaj; $("iz").textContent = y.iz;
-  }
-} catch (e) {}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 })();

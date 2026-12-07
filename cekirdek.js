@@ -365,23 +365,35 @@ function bilinmeyenCins(ps, cinsYeri, dolu) {
 
 const soz = (ps, i, dolu) => i >= 0 && i < ps.length && !dolu.has(i) && !ps[i].sayi ? ps[i].k : "";
 
+const SATIS_SOZ = kume("satis sattim sattik satildi satiyorum satiyoruz sattigim sattigimiz");
+const ALIS_SOZ = kume("alis alim aldim aldik alindi aliyorum aliyoruz aldigim");
+for (const k of "gir girin yaz yazin yaziver hesapla say olsun ver verin kaydet ekle al ise icin sonra satis sattim sattik satildi satiyorum satiyoruz sattigim sattigimiz alis alim aldim aldik alindi aliyorum aliyoruz aldigim".split(" ")) DOLGU.add(k);
+
+const HEPSI = kume("hepsi hepsini ikisi ikisini ucu ucunu tamami tamamini");
+for (const k of [...HEPSI, ..."sanayiden sanayide bugun dun geldi getirdi anlastik bakalim bunu misin mu eder tane".split(" ")]) DOLGU.add(k);
+
 function olaylar(ps, cinsYeri, dolu) {
   const o = [];
-  let toplamBekliyor = false, onek = "", i = 0;
+  let toplamBekliyor = false, hepsi = false, onek = "", i = 0;
   while (i < ps.length) {
     const p = ps[i];
-    if (cinsYeri.has(i)) o.push(["cins", cinsYeri.get(i)]);
+    if (cinsYeri.has(i)) o.push(["cins", cinsYeri.get(i), katla(p.ham).slice(0, 4)]);
     if (!p.sayi) {
       if (!dolu.has(i)) {
         const k = p.k;
+        if (HEPSI.has(k)) hepsi = true;
         if (TOPLAM.has(k)) toplamBekliyor = true;
         else if (KILOSU.has(k)) onek = "kg";
         else if (TONU.has(k)) onek = "ton";
         else if (FIYAT.has(k)) onek = onek || "fiyat";
         else if (k === "kilo" && FIYAT.has(soz(ps, i + 1, dolu))) onek = "kg";
+        else if (SATIS_SOZ.has(k)) o.push(["tur", "satis"]);
+        else if (ALIS_SOZ.has(k)) o.push(["tur", "alis"]);
       }
       i++; continue;
     }
+    // "bir de 20 kilo sarı": buradaki "bir" sayı değil
+    if (p.deger === 1 && !p.ek && !p.ayrac && ["de", "da"].includes(soz(ps, i + 1, dolu))) { i += 2; continue; }
     const deger = p.deger;
     let ek = p.ek, j = i + 1, birim = "";
     const sonraki = p.ayrac ? "" : soz(ps, i + 1, dolu);
@@ -394,6 +406,13 @@ function olaylar(ps, cinsYeri, dolu) {
       if (son && (son[0] === "fiyat" || son[0] === "toplam")) son[1] = yuvarla(son[1] + kurus);
       else o.push(["fiyat", kurus]);
       i += 2; continue;
+    }
+    // "hepsi 15 liradan": toplam değil, her satırın birim fiyatı
+    if (hepsi && !["kg","ton","g"].includes(birim) && (/(den|dan|ten|tan)$/.test(ek) || AYRILMA.includes(sonraki))) {
+      o.push(["hepsine", deger]);
+      toplamBekliyor = hepsi = false; onek = "";
+      i = AYRILMA.includes(sonraki) ? j + 1 : j;
+      continue;
     }
     if (onek) {
       o.push(["fiyat", onek === "ton" ? yuvarla(deger / 1000) : deger]); onek = "";
@@ -424,21 +443,56 @@ function olaylar(ps, cinsYeri, dolu) {
 
 function grupla(liste) {
   const kalemler = [];
-  let k = {bos: []};
+  let k = {bos: []}, sonTur = "";
   const yeni = () => { kalemler.push(k); k = {bos: []}; };
   const sayiAdedi = () => k.bos.length + ["kg","fiyat","toplam"].filter(a => a in k).length;
-  for (const [tur, v] of liste) {
+  for (const [tur, v, s] of liste) {
+    if (tur === "hepsine") {
+      for (const x of [...kalemler, k])
+        if (!("toplam" in x) && ("kg" in x || "cins" in x) && !("fiyat" in x)) x.fiyat = v;
+      continue;
+    }
+    if (tur === "tur") {                    // fiil, kendinden öncekileri kapsar
+      sonTur = v;
+      for (const x of [...kalemler, k]) if (!("tur" in x)) x.tur = v;
+      continue;
+    }
+    // fiilden sonra yeni mal ya da kilo: yeni satır
+    if ((tur === "cins" || tur === "kg") && "tur" in k && "kg" in k && "cins" in k) yeni();
     if (tur === "belirsiz") { if (sayiAdedi() >= 2) yeni(); k.bos.push(v); continue; }
-    if (tur === "cins") { if (k.cins === v) continue; if ("cins" in k) yeni(); }
+    if (tur === "cins") { if (k.cins === v) continue; if ("cins" in k) yeni(); k.soz = s; }
     else if (tur in k) yeni();
     k[tur] = v;
   }
   yeni();
-  return kalemler.filter(x => Object.keys(x).length > 1 || x.bos.length);
+  const sonuc = kalemler.filter(x => x.bos.length || Object.keys(x).some(a => !["bos","tur","soz"].includes(a)));
+  for (const x of sonuc) if (!("tur" in x)) x.tur = sonTur;
+  return sonuc;
+}
+
+/* "100 kilo bakır, 20 kilo sarı … bakırı 500'den, sarıyı 300'den":
+   sonradan söylenen fiyat aynı cinsin yarım satırına geçer. */
+function birlestir(gruplar) {
+  const sonuc = [];
+  for (const g of gruplar) {
+    const alan = Object.keys(g).filter(a => !["bos","cins","tur","soz"].includes(a)).join();
+    if ("cins" in g) {
+      let es = sonuc.filter(x => x.cins === g.cins && !x.bos.length && !("toplam" in x));
+      // "demir" ile "profil" aynı cins; söylenen söz tutan öncelikli
+      const ayni = es.filter(x => x.soz === g.soz);
+      if (ayni.length) es = ayni;
+      if ((alan === "fiyat" && !g.bos.length) || (!alan && g.bos.length === 1)) {
+        const hedef = es.filter(x => "kg" in x && !("fiyat" in x));
+        if (hedef.length) { hedef.forEach(x => x.fiyat = alan ? g.fiyat : g.bos[0]); continue; }
+      }
+    }
+    sonuc.push(g);
+  }
+  return sonuc;
 }
 
 function tamamla(h) {
-  const k = {satici: "", cins: h.cins || "", kg: h.kg ?? null, fiyat: h.fiyat ?? null, yeni: false, uyarilar: []};
+  const k = {satici: "", cins: h.cins || "", kg: h.kg ?? null, fiyat: h.fiyat ?? null, tur: h.tur || "", yeni: false, uyarilar: []};
   const bos = [...h.bos], toplam = h.toplam ?? null;
   if (k.kg === null && bos.length) {
     k.uyarilar.push(bos.length > 1 || k.fiyat !== null || toplam !== null
@@ -467,7 +521,7 @@ function ayristir(cumle, saticilar = [], cinsler = VARSAYILAN_CINSLER) {
     satici = ad; siralar.forEach(i => dolu.add(i)); yeni = !!ad;
   }
   const yeniCinsler = bilinmeyenCins(ps, cinsYeri, dolu);
-  let kalemler = grupla(olaylar(ps, cinsYeri, dolu)).map(tamamla);
+  let kalemler = birlestir(grupla(olaylar(ps, cinsYeri, dolu))).map(tamamla);
   if (!kalemler.length) {
     if (!satici) return [];
     kalemler = [tamamla({bos: []})];
@@ -502,26 +556,69 @@ function toplam(alimlar) {
   }
   return {gram, kurus, cinsler};
 }
-/* Cümleden işlem türü ("alis" | "satis" | "") ve ayrıştırılacak temiz cümle. */
-const SATIS_SOZ = kume("satis sattim sattik satildi satiyorum satiyoruz sattigim");
-const ALIS_SOZ = kume("alis alim aldim aldik alindi aliyorum");
+/* "Veli'ye" → kişi ve satış; ayrıştırıcı adı "Veli'den" biçiminde tanır.
+   Dönen tür yalnız fiil söylenmemişse kullanılır. */
 const YONELME = /(\p{L}+)['’]\s?(?:y?[ea])(?![\p{L}\d])/gu;
+// "TL'den", "kilo'ya" kişi değil
+const AD_DEGIL = kume("tl lira kg kilo kilogram ton gram kurus");
+const adMi = w => !AD_DEGIL.has(katla(w)) && !parcala(w).some(p => p.sayi);
 function islemCoz(cumle) {
-  const sozler = String(cumle).normalize("NFC").split(/\s+/);
-  const anahtar = w => katla(w).replace(/[^a-z]/g, "");
-  let tur = sozler.some(w => SATIS_SOZ.has(anahtar(w))) ? "satis"
-          : sozler.some(w => ALIS_SOZ.has(anahtar(w))) ? "alis" : "";
-  let temiz = sozler.filter(w => !SATIS_SOZ.has(anahtar(w))).join(" ");
-  const adMi = w => !parcala(w).some(p => p.sayi);
-  // "Veli'ye" → kişi; ayrıştırıcı adı "Veli'den" biçiminde tanır
-  if (tur !== "alis")
-    temiz = temiz.replace(YONELME, (m, ad) => {
-      if (!adMi(ad)) return m;
-      tur = "satis";
-      return ad + "'den";
-    });
+  let tur = "";
+  const temiz = String(cumle).normalize("NFC").replace(YONELME, (m, ad) => {
+    if (!adMi(ad)) return m;
+    tur = "satis";
+    return ad + "'den";
+  });
   if (!tur && [...temiz.matchAll(/(\p{L}+)['’]\s?[dt][ea]n(?![\p{L}])/gu)].some(m => adMi(m[1]))) tur = "alis";
   return {tur, temiz};
+}
+
+/* "Ahmet'ten … aldım, Veli'ye … sattım": fiilden sonra yeni bir kişi
+   geliyorsa ayrı bölüm. */
+function bolumler(cumle) {
+  const sonuc = [[]], sozler = String(cumle).normalize("NFC").split(/\s+/);
+  let fiil = false;
+  for (const [i, w] of sozler.entries()) {
+    const k = katla(w).replace(/[^a-z]/g, "");
+    const ad = w.match(/^(\p{L}+)['’]\s?(?:[dt][ea]n|y?[ea])(?![\p{L}\d])/u);
+    if (fiil && ad && adMi(ad[1]) && sozler.slice(i + 1).some(x => /(kilo|kg|ton)/i.test(x))) { sonuc.push([]); fiil = false; }
+    sonuc[sonuc.length - 1].push(w);
+    if (SATIS_SOZ.has(k) || ALIS_SOZ.has(k)) fiil = true;
+  }
+  return sonuc.map(x => x.join(" "));
+}
+
+/* Ekranın kullandığı tek giriş: her satırın kendi kişisi ve türü var. */
+function coz(cumle, saticilar, cinsler) {
+  const hepsi = [];
+  let kisi = "", yeniKisi = false;
+  for (const bolum of bolumler(cumle)) {
+    const {tur, temiz} = islemCoz(bolum);
+    for (const k of ayristir(temiz, saticilar, cinsler)) {
+      k.tur = k.tur || tur || "alis";
+      if (k.satici) { kisi = k.satici; yeniKisi = k.yeni; }
+      else if (kisi) {
+        k.satici = kisi; k.yeni = yeniKisi;
+        eksikYaz(k);
+      }
+      // kişi değiştikten sonra söylenen "demir 10": önceki satırın fiyatı
+      const tekSayi = k.uyarilar.some(u => u.startsWith("Tek sayı"));
+      const fiyat = tekSayi ? k.kg : k.kg === null ? k.fiyat : null;
+      const yarim = k.cins && fiyat !== null
+        ? hepsi.filter(x => x.cins === k.cins && x.fiyat === null && x.kg !== null) : [];
+      if (yarim.length) yarim.forEach(x => { x.fiyat = fiyat; eksikYaz(x); });
+      else hepsi.push(k);
+    }
+  }
+  return hepsi;
+}
+
+/* fiyat sonradan geldiyse "Eksik" uyarısını yenile */
+function eksikYaz(k) {
+  const eksik = [["satıcı", !k.satici], ["cins", !k.cins], ["kg", !k.kg], ["fiyat", !k.fiyat]]
+    .filter(x => x[1]).map(x => x[0]);
+  k.uyarilar = k.uyarilar.filter(u => !u.startsWith("Eksik:"));
+  if (eksik.length) k.uyarilar.push("Eksik: " + eksik.join(", "));
 }
 
 const TUR_AD = {alis: "Alım", satis: "Satış"};
@@ -552,6 +649,6 @@ function whatsappNo(tel) {
 }
 
 return {katla, baslik, parcala, ayristir, VARSAYILAN_CINSLER, yaz, oku, tutarKurus, kgYaz, tlYaz,
-        toplam, whatsappMetni, whatsappNo, islemCoz, turu};
+        toplam, whatsappMetni, whatsappNo, islemCoz, coz, turu};
 })();
 if (typeof module !== "undefined") module.exports = Cekirdek;

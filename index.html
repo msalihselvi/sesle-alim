@@ -42,9 +42,8 @@ label{display:block;font-size:13px;color:var(--soluk);margin:8px 0 2px}
 .ozet{margin-top:6px}.ozet b{font-size:19px;display:block}.ozet small{color:var(--soluk)}
 .ozet.alis b{color:var(--hardal)}.ozet.satis b{color:var(--mavi)}
 .kayit.alis{border-left:5px solid var(--hardal)}.kayit.satis{border-left:5px solid var(--mavi)}
-#islem button{font-weight:700}
-#islem [data-tur=alis].secili{background:var(--hardal);border-color:var(--hardal);color:#fff}
-#islem [data-tur=satis].secili{background:var(--mavi);border-color:var(--mavi);color:#fff}
+.kalem button.tur{color:#fff;font-weight:700;margin:6px 0}
+.tur.alis{background:var(--hardal);border-color:var(--hardal)}.tur.satis{background:var(--mavi);border-color:var(--mavi)}
 .gizli{display:none!important}
 dialog{border:1px solid var(--cizgi);border-radius:18px;background:var(--bg);color:var(--yazi);width:min(600px,94vw);max-height:90vh;padding:14px}
 dialog textarea{min-height:130px;font-size:16px}
@@ -55,14 +54,12 @@ dialog textarea{min-height:130px;font-size:16px}
 <header><h1>Sesle Alım</h1><button class="bag" id="ayarAc">Ayarlar</button></header>
 
 <section class="kart">
-  <div class="satir" id="islem" style="margin-bottom:8px"><button data-tur="alis">Alış</button><button data-tur="satis">Satış</button></div>
   <textarea id="cumle" rows="2" placeholder="Ahmet'ten 200 kilo sarı 380'den · Veli'ye 50 kilo bakır 560'tan sattım"></textarea>
   <div class="satir" style="margin-top:8px">
     <button id="mik" class="gizli">🎤 Konuş</button>
     <button id="cikar" class="ana">Çıkar</button>
   </div>
   <p class="soluk" id="durum" role="status">Söyleyin ya da yazın, sonra “Çıkar”.</p>
-  <p class="soluk" id="iz" style="font-size:12px;color:var(--silik)"></p>
   <div id="taslak" class="gizli">
     <div id="kalemler"></div>
     <div class="uyari" id="uyari" role="alert"></div>
