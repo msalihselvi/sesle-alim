@@ -194,29 +194,50 @@ function ciz() {
 const Tanima = window.SpeechRecognition || window.webkitSpeechRecognition;
 const klavyeIpucu = "Klavyedeki 🎤 tuşuyla söyleyebilirsiniz.";
 if (Tanima) {
+  // iPhone'da tanıyıcı ikinci kullanımda "bitti" haberini vermeyebiliyor:
+  // her konuşma yeni nesneyle açılır ve süre dolunca bizim tarafımızdan kapatılır.
   const mik = $("mik");
   let oturum = null;
   mik.classList.remove("gizli");
-  mik.onclick = () => {
-    if (oturum) { oturum.stop(); return; }
+
+  function dinle() {
     const t = new Tanima();
     t.lang = "tr-TR"; t.interimResults = true; t.continuous = false;
-    let hata = "";
-    t.onresult = e => { $("cumle").value = [...e.results].map(r => r[0].transcript).join(" "); };
-    t.onerror = e => { hata = e.error; };
-    t.onend = () => {
-      oturum = null; mik.textContent = "🎤 Konuş"; mik.classList.remove("dinliyor");
-      if (hata && hata !== "no-speech" && hata !== "aborted") $("durum").textContent = "Mikrofon açılamadı. " + klavyeIpucu;
-      else if ($("cumle").value.trim()) cikar();
-      else $("durum").textContent = "Ses duyulmadı. " + klavyeIpucu;
+    let hata = "", metin = "", sayac = 0;
+    const sure = (ms, is_) => { clearTimeout(sayac); sayac = setTimeout(is_, ms); };
+    const bitir = () => {
+      if (oturum !== o) return;
+      oturum = null; clearTimeout(sayac);
+      t.onresult = t.onerror = t.onend = null;
+      try { t.abort(); } catch (e) {}          // mikrofonu bırak
+      mik.textContent = "🎤 Konuş"; mik.classList.remove("dinliyor");
+      if (metin.trim()) { $("cumle").value = metin.trim(); cikar(); }
+      else $("durum").textContent = (hata && hata !== "no-speech" && hata !== "aborted"
+        ? "Mikrofon açılamadı. " : "Ses duyulmadı, tekrar deneyin. ") + klavyeIpucu;
     };
-    try {
-      $("cumle").value = "";
-      t.start(); oturum = t;
-      mik.textContent = "■ Bitir"; mik.classList.add("dinliyor");
-      $("durum").textContent = "Dinliyorum…";
-    } catch (e) { $("durum").textContent = "Mikrofon açılamadı. " + klavyeIpucu; }
-  };
+    const dur = () => {
+      try { t.stop(); } catch (e) {}
+      sure(1500, bitir);                       // "bitti" gelmezse kendimiz bitir
+    };
+    const o = {dur, bitir};
+    t.onresult = e => {
+      metin = [...e.results].map(r => r[0].transcript).join(" ");
+      $("cumle").value = metin;
+      sure(e.results[e.results.length - 1].isFinal ? 600 : 2500, dur);
+    };
+    t.onerror = e => { hata = e.error; sure(300, bitir); };
+    t.onend = bitir;
+    try { t.start(); }
+    catch (e) { $("durum").textContent = "Mikrofon açılamadı. " + klavyeIpucu; return; }
+    oturum = o;
+    $("cumle").value = "";
+    mik.textContent = "■ Bitir"; mik.classList.add("dinliyor");
+    $("durum").textContent = "Dinliyorum…";
+    sure(9000, dur);                           // hiç ses gelmezse
+  }
+
+  mik.onclick = () => oturum ? oturum.dur() : dinle();
+  document.addEventListener("visibilitychange", () => { if (document.hidden && oturum) oturum.bitir(); });
 } else $("durum").textContent = "Cümleyi yazın ya da klavyedeki 🎤 tuşuyla söyleyin.";
 
 /* --- ayarlar ve yedek --- */
