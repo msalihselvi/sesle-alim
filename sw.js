@@ -1,6 +1,6 @@
 // Uygulama dosyalarını telefonda saklar; internet yokken de açılır.
 // Her değişiklikte CACHE adını artır.
-const CACHE = 'sesle-alim-v2';
+const CACHE = 'sesle-alim-v3';
 const FILES = ['./', 'index.html', 'cekirdek.js', 'uygulama.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

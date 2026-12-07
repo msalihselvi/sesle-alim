@@ -3,6 +3,7 @@
 "use strict";
 const C = Cekirdek, $ = id => document.getElementById(id);
 const ANAHTAR = "sesle-alim-v1";
+const SURUM = "v3";
 const ORNEK = "Ahmet'ten iki yüz kilo sarı üç yüz seksenden";
 
 /* --- veri: her kayıtta kimlik, zaman, silindi (masaüstü sürümle aynı) --- */
@@ -199,15 +200,25 @@ if (Tanima) {
   const mik = $("mik");
   let oturum = null;
   mik.classList.remove("gizli");
+  let kacinci = 0;
 
   function dinle() {
     const t = new Tanima();
     t.lang = "tr-TR"; t.interimResults = true; t.continuous = false;
     let hata = "", metin = "", sayac = 0;
+    // geçici tanı: telefonun hangi adımda takıldığını gösterir
+    const no = ++kacinci, bas = Date.now(), iz = [];
+    const not = ad => {
+      iz.push(`${ad} ${((Date.now() - bas) / 1000).toFixed(1)}`);
+      $("iz").textContent = `${SURUM} · ${navigator.standalone ? "ana ekran" : "tarayıcı"} · ${no}. konuşma: ${iz.join(", ")}`;
+    };
+    for (const [olay, ad] of [["onstart", "başladı"], ["onaudiostart", "mikrofon"], ["onspeechstart", "ses"], ["onspeechend", "sustu"]])
+      t[olay] = () => not(ad);
     const sure = (ms, is_) => { clearTimeout(sayac); sayac = setTimeout(is_, ms); };
     const bitir = () => {
       if (oturum !== o) return;
       oturum = null; clearTimeout(sayac);
+      not(metin.trim() ? "kapandı (yazı var)" : "kapandı (yazı yok)");
       t.onresult = t.onerror = t.onend = null;
       try { t.abort(); } catch (e) {}          // mikrofonu bırak
       mik.textContent = "🎤 Konuş"; mik.classList.remove("dinliyor");
@@ -216,19 +227,21 @@ if (Tanima) {
         ? "Mikrofon açılamadı. " : "Ses duyulmadı, tekrar deneyin. ") + klavyeIpucu;
     };
     const dur = () => {
+      not("durdur");
       try { t.stop(); } catch (e) {}
       sure(1500, bitir);                       // "bitti" gelmezse kendimiz bitir
     };
     const o = {dur, bitir};
     t.onresult = e => {
+      not("yazı");
       metin = [...e.results].map(r => r[0].transcript).join(" ");
       $("cumle").value = metin;
       sure(e.results[e.results.length - 1].isFinal ? 600 : 2500, dur);
     };
-    t.onerror = e => { hata = e.error; sure(300, bitir); };
-    t.onend = bitir;
+    t.onerror = e => { hata = e.error; not("hata:" + e.error); sure(300, bitir); };
+    t.onend = () => { not("bitti"); bitir(); };
     try { t.start(); }
-    catch (e) { $("durum").textContent = "Mikrofon açılamadı. " + klavyeIpucu; return; }
+    catch (e) { not("açılamadı:" + e.name); $("durum").textContent = "Mikrofon açılamadı. " + klavyeIpucu; return; }
     oturum = o;
     $("cumle").value = "";
     mik.textContent = "■ Bitir"; mik.classList.add("dinliyor");
