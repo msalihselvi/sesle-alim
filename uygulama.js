@@ -373,6 +373,18 @@ $("tarih").onchange = () => { secili = null; ciz(); };
 yukle();
 $("tarih").value = yerelGun(new Date());
 ciz();
+/* iPhone Kestirmesi: dikte edilen cümle adresin # kısmında gelir
+   (# kısmı sunucuya gönderilmez). */
+function adrestenAl() {
+  if (!location.hash.startsWith("#s=")) return;
+  let cumle = location.hash.slice(3);
+  try { cumle = decodeURIComponent(cumle); } catch (e) {}
+  history.replaceState(null, "", location.pathname);   // yenilemede tekrarlanmasın
+  $("cumle").value = cumle;
+  cikar();
+}
+adrestenAl();
+addEventListener("hashchange", adrestenAl);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 })();
