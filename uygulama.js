@@ -101,7 +101,7 @@ function taslakKapat() {
 const kutuya = n => n === null ? "" : C.yaz(n, 3);
 
 function cikar() {
-  klavyeModu = false; clearTimeout(bekleme);
+  clearTimeout(bekleme);
   const cumle = $("cumle").value.trim();
   if (!cumle) return;
   const kalemler = C.coz(cumle, Object.keys(veri.saticilar), cinsler());
@@ -234,16 +234,16 @@ const klavyeIpucu = "Klavyedeki 🎤 tuşuyla söyleyebilirsiniz.";
 /* iPhone'da ana ekrandan açılınca tanıyıcı ikinci konuşmada ses almıyor
    (sayfayı yenilemek de çözmedi). Orada ikinciden sonra klavyenin mikrofonu;
    susunca kg ve fiyat tamamsa kayıt kendiliğinden çıkar. */
-let klavyeModu = false, bekleme = 0;
+let bekleme = 0;
 function klavyeyle() {
-  klavyeModu = true;
+
   $("cumle").value = "";
   $("cumle").focus();
   $("durum").textContent = "Klavyedeki 🎤 tuşuna dokunup söyleyin; susunca kayıt çıkar.";
 }
 $("cumle").addEventListener("input", () => {
   clearTimeout(bekleme);
-  if (!klavyeModu) return;
+
   bekleme = setTimeout(() => {
     const kalemler = C.coz($("cumle").value, Object.keys(veri.saticilar), cinsler());
     if (kalemler.length && kalemler.every(k => k.kg !== null && k.fiyat !== null)) cikar();
@@ -359,9 +359,9 @@ async function yedekYukle(girdi) {
   } catch (e) { alert("Bu dosya bir Sesle Alım yedeği değil."); }
 }
 
-$("cikar").onclick = cikar;
+
 $("onayla").onclick = onayla;
-$("vazgec").onclick = () => { taslakKapat(); $("durum").textContent = "Söyleyin ya da yazın, sonra “Çıkar”."; };
+$("vazgec").onclick = () => { taslakKapat(); $("durum").textContent = "Söyleyin ya da yazın."; };
 $("cumle").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); cikar(); } };
 $("ayarAc").onclick = ayarAc;
 $("ayarKapat").onclick = () => $("ayar").close();
