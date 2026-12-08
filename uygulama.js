@@ -232,7 +232,7 @@ const Tanima = window.SpeechRecognition || window.webkitSpeechRecognition;
 const klavyeIpucu = "Klavyedeki 🎤 tuşuyla söyleyebilirsiniz.";
 
 /* iPhone'da ana ekrandan açılınca tanıyıcı ikinci konuşmada ses almıyor
-   (sayfayı yenilemek de çözmedi). Orada klavyenin mikrofonu kullanılır;
+   (sayfayı yenilemek de çözmedi). Orada ikinciden sonra klavyenin mikrofonu;
    susunca kg ve fiyat tamamsa kayıt kendiliğinden çıkar. */
 let klavyeModu = false, bekleme = 0;
 function klavyeyle() {
@@ -289,7 +289,14 @@ function dinle() {
 
 if (Tanima || navigator.standalone) {
   $("mik").classList.remove("gizli");
-  $("mik").onclick = () => navigator.standalone || !Tanima ? klavyeyle() : oturum ? oturum.dur() : dinle();
+  // ana ekranda tanıyıcı açılış başına bir kez çalışıyor; sonrası klavyeden
+  let sesKullanildi = false;
+  $("mik").onclick = () => {
+    if (oturum) return oturum.dur();
+    if (!Tanima || (navigator.standalone && sesKullanildi)) return klavyeyle();
+    sesKullanildi = true;
+    dinle();
+  };
   document.addEventListener("visibilitychange", () => { if (document.hidden && oturum) oturum.bitir(); });
 } else $("durum").textContent = "Cümleyi yazın ya da klavyedeki 🎤 tuşuyla söyleyin.";
 
