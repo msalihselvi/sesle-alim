@@ -299,6 +299,9 @@ function yeniAd(ps, dolu) {
   const adlar = secilen.map(i => ps[i].ham);
   const govde = ablatifGovde(ps[secilen[secilen.length - 1]]);
   if (govde) adlar[adlar.length - 1] = govde;
+  // "Ahmet abiye", "Mehmet ustadan": sondaki unvan ada karışmasın (cümleden yine çıkarılır)
+  const unvanMi = w => { const x = katla(w); return UNVAN.has(x) || [...UNVAN].some(u => ekUyar(x, u)); };
+  while (adlar.length > 1 && unvanMi(adlar[adlar.length - 1])) adlar.pop();
   return [baslik(adlar.join(" ")), new Set(secilen)];
 }
 
@@ -365,9 +368,9 @@ function bilinmeyenCins(ps, cinsYeri, dolu) {
 
 const soz = (ps, i, dolu) => i >= 0 && i < ps.length && !dolu.has(i) && !ps[i].sayi ? ps[i].k : "";
 
-const SATIS_SOZ = kume("satis sattim sattik satildi satiyorum satiyoruz sattigim sattigimiz");
+const SATIS_SOZ = kume("satis sattim sattik satildi satiyorum satiyoruz sattigim sattigimiz verdim verdik verildi veriyorum veriyoruz verdigim verdigimiz");
 const ALIS_SOZ = kume("alis alim aldim aldik alindi aliyorum aliyoruz aldigim");
-for (const k of "gir girin yaz yazin yaziver hesapla say olsun ver verin kaydet ekle al ise icin sonra satis sattim sattik satildi satiyorum satiyoruz sattigim sattigimiz alis alim aldim aldik alindi aliyorum aliyoruz aldigim".split(" ")) DOLGU.add(k);
+for (const k of "gir girin yaz yazin yaziver hesapla say olsun verildi verdik veriyorum veriyoruz verdigim verdigimiz ver verin kaydet ekle al ise icin sonra satis sattim sattik satildi satiyorum satiyoruz sattigim sattigimiz alis alim aldim aldik alindi aliyorum aliyoruz aldigim".split(" ")) DOLGU.add(k);
 
 const HEPSI = kume("hepsi hepsini ikisi ikisini ucu ucunu tamami tamamini");
 for (const k of [...HEPSI, ..."sanayiden sanayide bugun dun geldi getirdi anlastik bakalim bunu misin mu eder tane".split(" ")]) DOLGU.add(k);
@@ -589,7 +592,10 @@ function bolumler(cumle) {
 }
 
 /* Ekranın kullandığı tek giriş: her satırın kendi kişisi ve türü var. */
+/* konuşma dolgusu: tek başına "e," "ee" "ıı" cümleyi bölüp cinsi kaybettirmesin */
+const DOLGU_SESI = /(^|[\s,;.])(?:e{1,4}|ı{2,4}|hı+m*|eh+)(?=[\s,;.]|$)[,;.]?/giu;
 function coz(cumle, saticilar, cinsler) {
+  cumle = String(cumle).replace(DOLGU_SESI, "$1");
   const hepsi = [];
   let kisi = "", yeniKisi = false;
   for (const bolum of bolumler(cumle)) {

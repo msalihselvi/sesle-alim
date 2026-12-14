@@ -6,7 +6,7 @@ const ANAHTAR = "sesle-alim-v1";
 const ORNEK = "Ahmet'ten iki yüz kilo sarı üç yüz seksenden";
 
 /* --- veri: her kayıtta kimlik, zaman, silindi (masaüstü sürümle aynı) --- */
-const bosVeri = () => ({alimlar: [], saticilar: {}, cinsler: null, ogrenilen: {}, isletme: ""});
+const bosVeri = () => ({alimlar: [], saticilar: {}, cinsler: null, ogrenilen: {}, isletme: "", defterKod: "", cihazAdi: ""});
 let veri = bosVeri(), kilitli = false;
 function yukle() {
   try {
@@ -19,8 +19,11 @@ function yukle() {
 }
 function sakla() {
   if (kilitli) return false;
-  try { localStorage.setItem(ANAHTAR, JSON.stringify(veri)); return true; }
-  catch (e) { return false; }
+  let tamam = false;
+  try { localStorage.setItem(ANAHTAR, JSON.stringify(veri)); tamam = true; }
+  catch (e) { /* depolama yazılamadı */ }
+  if (tamam) gonder();   // ortak defter açıksa değişenleri buluta yaz
+  return tamam;
 }
 /* liste = (kullanıcının ya da başlangıç) + düzeltmelerden öğrenilenler */
 function cinsler() {
@@ -142,7 +145,7 @@ function onayla() {
     if (eski && !yeni.length) yeni.push({...eski, ...alan});
     else {
       const d = new Date();
-      yeni.push({kimlik: kimlik(), olusturma: simdi(), silindi: false,
+      yeni.push({kimlik: kimlik(), olusturma: simdi(), silindi: false, islendi: false, cihaz: veri.cihazAdi || "",
         tarih: eski ? eski.tarih : yerelGun(d),
         saat: eski ? eski.saat : d.toTimeString().slice(0, 5), ...alan});
     }
@@ -167,7 +170,9 @@ function onayla() {
 
 /* --- liste --- */
 let secili = null;
-const gunun = () => veri.alimlar.filter(a => !a.silindi && a.tarih === $("tarih").value)
+let islenenGoster = false;   // "işledim" işaretlenenler varsayılan olarak gizli
+const gunHepsi = () => veri.alimlar.filter(a => !a.silindi && a.tarih === $("tarih").value);
+const gunun = () => gunHepsi().filter(a => islenenGoster || !a.islendi)
   .sort((a, b) => (a.saat + a.olusturma).localeCompare(b.saat + b.olusturma));
 
 function ciz() {
@@ -180,9 +185,13 @@ function ciz() {
     const dugme = el("button", {className: "kayit " + C.turu(a)},
       el("span", {className: "ust"}, el("span", {textContent: a.satici}),
          el("span", {textContent: C.tlYaz(C.tutarKurus(a)) + " TL"})),
-      el("small", {textContent: `${C.turu(a) === "satis" ? "Satış" : "Alış"} · ${a.saat} · ${a.cins} · ${C.kgYaz(a.gram)} kg × ${C.tlYaz(a.fiyat)}`}));
+      el("small", {textContent: `${C.turu(a) === "satis" ? "Satış" : "Alış"} · ${a.saat} · ${a.cins} · ${C.kgYaz(a.gram)} kg × ${C.tlYaz(a.fiyat)}${a.cihaz ? " · " + a.cihaz : ""}`}));
     dugme.onclick = () => { secili = secili === a.kimlik ? null : a.kimlik; ciz(); };
-    liste.append(dugme);
+    // gün sonunda bilgisayara geçirilenler "işledim" ile listeden kalkar
+    const isle = el("input", {type: "checkbox", checked: !!a.islendi});
+    isle.setAttribute("aria-label", "İşledim");
+    isle.onchange = () => { a.islendi = isle.checked; a.guncelleme = simdi(); sakla(); ciz(); };
+    liste.append(el("div", {className: "kayitSatir"}, el("label", {className: "isle"}, isle, el("span", {textContent: "İşledim"})), dugme));
     if (a.kimlik === secili) {
       const duzelt = el("button", {textContent: "Düzelt"});
       duzelt.onclick = () => {
@@ -203,7 +212,11 @@ function ciz() {
   }
   // seçili kayıt varsa çıktı yalnız o satıcının fişi
   const cikti = sec ? gun.filter(a => a.satici === sec.satici) : gun;
-  if (!gun.length) liste.append(el("p", {className: "soluk", textContent: "Bu günde işlem yok."}));
+  const islenen = gunHepsi().filter(a => a.islendi).length;
+  if (!gun.length) liste.append(el("p", {className: "soluk", textContent: islenen && !islenenGoster ? "Hepsi işlendi ✓" : "Bu günde işlem yok."}));
+  const dugmeIslenen = $("islenenDugme");
+  dugmeIslenen.classList.toggle("gizli", !islenen);
+  dugmeIslenen.textContent = islenenGoster ? "İşlenenleri gizle" : `İşlenenleri göster (${islenen})`;
   const ozet = [];
   for (const [tur, ad] of [["alis", "Alış"], ["satis", "Satış"]]) {
     const l = cikti.filter(x => C.turu(x) === tur);
@@ -300,16 +313,134 @@ if (Tanima || navigator.standalone) {
   document.addEventListener("visibilitychange", () => { if (document.hidden && oturum) oturum.bitir(); });
 } else $("durum").textContent = "Cümleyi yazın ya da klavyedeki 🎤 tuşuyla söyleyin.";
 
+/* --- ortak defter: telefonlar ve bilgisayar aynı kodla katılır (Firebase) ---
+   Web ayarları gizli değildir; erişimi defter kodu ve Firestore kuralları korur.
+   Cari Defteri'nin projesi kullanılır, kayıtlar ayrı "sesleAlim" koleksiyonuna yazılır. */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD2pvWo0g9-k2lM5H1X41dF1O-aqE2992Q",
+  authDomain: "cari-defteri.firebaseapp.com",
+  projectId: "cari-defteri",
+  storageBucket: "cari-defteri.firebasestorage.app",
+  messagingSenderId: "658401193436",
+  appId: "1:658401193436:web:db5498a28847594d22f319"
+};
+const FB_SURUM = "10.14.1";
+const KOD_HARF = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const kodTemiz = k => String(k || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const kodGoster = k => (kodTemiz(k).match(/.{1,4}/g) || []).join("-");
+const yeniKod = () => [...crypto.getRandomValues(new Uint32Array(24))].map(n => KOD_HARF[n % KOD_HARF.length]).join("");
+const bulut = {db: null, abone: null, son: {}, durum: "kapali", hata: "", nesil: 0};
+
+const betikler = {};
+const betikYukle = src => betikler[src] || (betikler[src] = new Promise((ok, red) => {
+  const s = el("script", {src});
+  s.onload = ok; s.onerror = () => { delete betikler[src]; red(new Error("internet")); };
+  document.head.append(s);
+}));
+async function dbHazirla() {
+  const t = n => `https://www.gstatic.com/firebasejs/${FB_SURUM}/firebase-${n}-compat.js`;
+  await betikYukle(t("app")); await betikYukle(t("auth")); await betikYukle(t("firestore"));
+  if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  const db = firebase.firestore();
+  try { await db.enablePersistence({synchronizeTabs: true}); } catch (e) { /* çevrimdışı önbellek yoksa da olur */ }
+  await firebase.auth().signInAnonymously();
+  return db;
+}
+const kayitlarRef = () => bulut.db.collection("sesleAlim").doc(kodTemiz(veri.defterKod)).collection("kayitlar");
+
+function durumYaz() {
+  const e = $("bulutDurum");
+  if (!e) return;
+  const hataMetni = {"permission-denied": "Firebase kuralları sesleAlim koleksiyonuna izin vermiyor (kuralların eklenmesi gerekiyor).",
+    "internet": "İnternet yok; bağlanınca eşitlenir."}[bulut.hata] || `Bağlanamadı (${bulut.hata}).`;
+  e.textContent = !veri.defterKod ? "Ortak defter kapalı: kayıtlar yalnız bu cihazda."
+    : bulut.durum === "acik" ? "Bağlı: kayıtlar ortak defterle eşitleniyor."
+    : bulut.durum === "hata" ? hataMetni : "Bağlanıyor…";
+  $("kodKutu").classList.toggle("gizli", !veri.defterKod);
+  $("kodYok").classList.toggle("gizli", !!veri.defterKod);
+  $("kodYazi").textContent = kodGoster(veri.defterKod);
+}
+
+/* yerelde olup bulutta olmayan ya da yeni olan kayıtları yazar */
+function gonder() {
+  if (bulut.durum !== "acik" || !bulut.db || !veri.defterKod) return;
+  const bekleyen = veri.alimlar.filter(a => bulut.son[a.kimlik] !== JSON.stringify(a));
+  const ref = kayitlarRef(), ts = firebase.firestore.FieldValue.serverTimestamp();
+  for (let i = 0; i < bekleyen.length; i += 400) {
+    const parca = bekleyen.slice(i, i + 400), toplu = bulut.db.batch();
+    for (const a of parca) { const j = JSON.stringify(a); bulut.son[a.kimlik] = j; toplu.set(ref.doc(a.kimlik), {veri: JSON.parse(j), t: ts}); }
+    toplu.commit().catch(e => {
+      parca.forEach(a => delete bulut.son[a.kimlik]);   // sonra yeniden denensin
+      bulut.durum = "hata"; bulut.hata = e.code || "yazma"; durumYaz();
+    });
+  }
+}
+/* gelen kayıt yerelden yeniyse (guncelleme) onu alır */
+function uzaktanAl(snap) {
+  const yerel = new Map(veri.alimlar.map(a => [a.kimlik, a]));
+  let degisti = false;
+  for (const d of snap.docChanges()) {
+    if (d.type === "removed") continue;
+    const u = (d.doc.data() || {}).veri;
+    if (!u || !u.kimlik || !Number.isFinite(u.gram) || !Number.isFinite(u.fiyat) || typeof u.satici !== "string") continue;
+    const y = yerel.get(u.kimlik);
+    if (!y || String(u.guncelleme) > String(y.guncelleme)) {
+      yerel.set(u.kimlik, u); bulut.son[u.kimlik] = JSON.stringify(u); degisti = true;
+      if (!veri.saticilar[u.satici] && !u.silindi) veri.saticilar[u.satici] = "";   // gelen kişiyi tanı
+    }
+  }
+  if (!degisti) return;
+  veri.alimlar = [...yerel.values()];
+  sakla(); ciz();
+}
+async function baglan() {
+  if (bulut.abone) { bulut.abone(); bulut.abone = null; }
+  const nesil = ++bulut.nesil;
+  bulut.son = {}; bulut.hata = "";
+  if (!veri.defterKod) { bulut.durum = "kapali"; durumYaz(); return; }
+  bulut.durum = "baglaniyor"; durumYaz();
+  try {
+    bulut.db = bulut.db || await dbHazirla();
+    if (nesil !== bulut.nesil) return;
+    bulut.durum = "acik";
+    bulut.abone = kayitlarRef().onSnapshot(snap => {
+      if (nesil !== bulut.nesil) return;
+      bulut.durum = "acik"; bulut.hata = "";
+      uzaktanAl(snap); gonder(); durumYaz();
+    }, e => { bulut.durum = "hata"; bulut.hata = e.code || "okuma"; durumYaz(); });
+  } catch (e) {
+    if (nesil !== bulut.nesil) return;
+    bulut.durum = "hata"; bulut.hata = e.message === "internet" ? "internet" : (e.code || "baglanti"); durumYaz();
+  }
+}
+function defterAyarla(kod) {
+  veri.defterKod = kod; sakla(); baglan(); ayarAc();
+}
+$("yeniDefter").onclick = () => defterAyarla(yeniKod());
+$("katil").onclick = () => {
+  const kod = kodTemiz($("katilKod").value);
+  if (kod.length !== 24) { alert("Kod 24 harf/rakam olmalı (örn. ABCD-EFGH-…)."); return; }
+  defterAyarla(kod);
+};
+$("ayril").onclick = () => { if (confirm("Ortak defterden ayrılınsın mı? Bu cihazdaki kayıtlar silinmez.")) defterAyarla(""); };
+$("kodKopya").onclick = () => navigator.clipboard.writeText(kodGoster(veri.defterKod))
+  .then(() => { $("kodKopya").textContent = "Kopyalandı"; setTimeout(() => $("kodKopya").textContent = "Kodu kopyala", 1500); })
+  .catch(() => alert(kodGoster(veri.defterKod)));
+addEventListener("online", () => { if (veri.defterKod && bulut.durum !== "acik") baglan(); });
+
 /* --- ayarlar ve yedek --- */
 function ayarAc() {
   $("isletme").value = veri.isletme;
+  $("cihazAdi").value = veri.cihazAdi || "";
+  durumYaz();
   $("cinsler").value = Object.entries(cinsler()).map(([ad, es]) => `${ad}: ${es.join(", ")}`).join("\n");
   $("saticilar").value = Object.keys(veri.saticilar).sort((a, b) => a.localeCompare(b, "tr"))
     .map(ad => veri.saticilar[ad] ? `${ad} ; ${veri.saticilar[ad]}` : ad).join("\n");
-  $("ayar").showModal();
+  if (!$("ayar").open) $("ayar").showModal();
 }
 function ayarKaydet() {
   veri.isletme = $("isletme").value.trim();
+  veri.cihazAdi = $("cihazAdi").value.trim();
   const c = {}, s = {};
   for (const satir of $("cinsler").value.split("\n")) {
     const [ad, ...es] = satir.split(":");
@@ -369,10 +500,12 @@ $("ayarKaydet").onclick = ayarKaydet;
 $("yedekAl").onclick = yedekAl;
 $("yedekDosya").onchange = e => yedekYukle(e.target);
 $("tarih").onchange = () => { secili = null; ciz(); };
+$("islenenDugme").onclick = () => { islenenGoster = !islenenGoster; ciz(); };
 
 yukle();
 $("tarih").value = yerelGun(new Date());
 ciz();
+baglan();
 /* iPhone Kestirmesi: dikte edilen cümle adresin # kısmında gelir
    (# kısmı sunucuya gönderilmez). */
 function adrestenAl() {
